@@ -1,0 +1,19 @@
+name = "argus"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Poll the watchlist every 5 minutes. Webhooks are excluded from hackathon access,
+# so the vigil is poll-based.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[kv_namespaces]]
+binding = "ARGUS_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+COINGECKO_BASE = "https://pro-api.coingecko.com/api/v3"
+
+# Secrets (never commit):
+#   wrangler secret put COINGECKO_API_KEY
+#   wrangler secret put FCM_SERVER_KEY   # optional, for push
