@@ -1,7 +1,7 @@
 name: Build Android APK
 
 # Builds an installable, self-contained release APK on a clean runner:
-# prebuild (Expo config plugins, incl. the widget) -> Gradle assembleRelease.
+# expo prebuild (Expo config plugins, incl. the widget) -> Gradle assembleRelease.
 # No Expo/EAS account required; the release build is signed with the debug key.
 
 on:
