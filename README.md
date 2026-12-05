@@ -128,6 +128,17 @@ npm test   # 14 cases: alert engine (9) + Solana address parser (5)
 The alert engine and the address parser are pure and run under Node's native TS
 execution — no test framework, no native modules.
 
+### Build the APK in CI
+
+`.github/workflows/android-apk.yml` builds an installable release APK on a clean
+runner (prebuild + Gradle, no Expo account). Trigger it on a tag or manually:
+
+1. Push this folder to a public GitHub repo.
+2. **Settings → Secrets and variables → Actions → Variables** → add `ARGUS_API_URL`
+   = your deployed Worker URL (baked into the JS bundle at build time).
+3. Run **Actions → Build Android APK → Run workflow**, or `git tag v1.0.0 && git push --tags`.
+4. Download the `argus-apk` artifact, or grab it from the auto-created Release.
+
 ## Track: Seeker Mobile Apps
 
 - [x] Official template (`solana-mobile`), native Android, dev client

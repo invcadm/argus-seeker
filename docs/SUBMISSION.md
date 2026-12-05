@@ -17,12 +17,27 @@ form closes **12 Dec 23:59 UTC** (`https://tally.so/r/4arjxO`).
 
 ## Build the APK
 
+**Option A — GitHub Actions (no local SDK):** push the repo, set the Actions
+variable `ARGUS_API_URL`, then run the `Build Android APK` workflow (or push a
+`v*` tag). The installable `app-release.apk` is uploaded as an artifact and
+attached to the release. See `.github/workflows/android-apk.yml`.
+
+**Option B — EAS:**
+
 ```bash
 cd safesnap
 npm install -g eas-cli
 eas login
 eas init                       # writes extra.eas.projectId into app.json
 eas build -p android --profile preview   # produces a downloadable .apk
+```
+
+**Option C — local (Java 17 + Android SDK):**
+
+```bash
+cd safesnap
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease   # app/build/outputs/apk/release/
 ```
 
 Attach the resulting APK to a GitHub release and link it in the README.
