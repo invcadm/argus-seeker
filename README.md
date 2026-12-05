@@ -119,6 +119,15 @@ npm run deploy
 
 Then set `EXPO_PUBLIC_ARGUS_API_URL=https://<your-worker>.workers.dev`.
 
+## Tests
+
+```bash
+npm test   # 14 cases: alert engine (9) + Solana address parser (5)
+```
+
+The alert engine and the address parser are pure and run under Node's native TS
+execution — no test framework, no native modules.
+
 ## Track: Seeker Mobile Apps
 
 - [x] Official template (`solana-mobile`), native Android, dev client
