@@ -41,6 +41,7 @@ app-example
 # Argus
 npm-install.log
 dist-check/
+build-watch.log
 server/data/
 server/smoke.*
 
