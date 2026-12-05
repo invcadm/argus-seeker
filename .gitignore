@@ -41,6 +41,8 @@ app-example
 # Argus
 npm-install.log
 dist-check/
+server/data/
+server/smoke.*
 
 # generated native folders
 /ios
