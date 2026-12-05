@@ -38,6 +38,23 @@
       ],
       "expo-notifications",
       [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "ArgusWidget",
+              "label": "Argus Watch",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "description": "Watch health and the latest Argus alert.",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "android": {

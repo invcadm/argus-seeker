@@ -32,6 +32,14 @@ camera that proves provenance and a watchdog that subtracts risk over time.
    or liquidity drains, you get an alert — every alert carrying the two datapoints
    that fired it.
 
+Supporting surfaces:
+
+- **Discover** — fresh and trending Solana pools, right in the Add screen.
+- **Vigil settings** — check cadence (1/5/15 min) and alert sensitivity
+  (relaxed / normal / paranoid).
+- **Home-screen widget** — watch health and the latest alert at a glance.
+- **✍︎ Seeker verified** chip when the connected wallet holds a Seeker Genesis Token.
+
 ## Screens
 
 1. **Watch** — the tokens you hold, each with a health dot and last-checked time.
@@ -120,7 +128,7 @@ Then set `EXPO_PUBLIC_ARGUS_API_URL=https://<your-worker>.workers.dev`.
 - [x] Cloudflare Worker: proxy + cron watchdog + `/argus/alerts`
 - [ ] Installable APK (release)
 - [ ] ≤3 min demo video
-- [ ] Home-screen widget (stretch)
+- [x] Home-screen widget (`react-native-android-widget`) showing watch health
 
 ## Non-goals
 

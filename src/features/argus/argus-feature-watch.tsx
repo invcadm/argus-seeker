@@ -8,6 +8,7 @@ import { Pressable, Text, View } from 'react-native'
 import type { ArgusAlert } from '@/features/argus/data-access/alert-engine'
 import { $watchState } from '@/features/argus/data-access/watch-store'
 import { ArgusUiConfigAlert } from '@/features/argus/ui/argus-ui-config-alert'
+import { ArgusUiSeekerBadge } from '@/features/argus/ui/argus-ui-seeker-badge'
 import { formatPct, formatUsd, relativeTime, shortenAddress } from '@/features/argus/util/format'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -32,11 +33,22 @@ export function ArgusFeatureWatch() {
 
   return (
     <ShellUiPage>
-      <ShellUiPageHeader
-        description="Argus watches the tokens you hold and pushes the moment the story changes."
-        icon={<Ionicons color={tintColor} name="eye-outline" size={28} />}
-        title="Watch"
-      />
+      <View className="flex-row items-start gap-3">
+        <View className="flex-1">
+          <ShellUiPageHeader
+            description="Argus watches the tokens you hold and pushes the moment the story changes."
+            icon={<Ionicons color={tintColor} name="eye-outline" size={28} />}
+            title="Watch"
+          />
+        </View>
+        <Link asChild href="/argus/settings">
+          <Pressable accessibilityLabel="Vigil settings" accessibilityRole="button" hitSlop={8}>
+            <Ionicons color={mutedColor} name="options-outline" size={22} />
+          </Pressable>
+        </Link>
+      </View>
+
+      <ArgusUiSeekerBadge />
 
       <ArgusUiConfigAlert />
 

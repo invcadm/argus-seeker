@@ -24,6 +24,7 @@ export default function ArgusLayout() {
       />
       <Stack.Screen name="add" options={{ title: 'Add a token' }} />
       <Stack.Screen name="alerts" options={{ title: 'Alerts' }} />
+      <Stack.Screen name="settings" options={{ title: 'Vigil settings' }} />
       <Stack.Screen name="token/[address]" options={{ title: 'Token' }} />
     </Stack>
   )

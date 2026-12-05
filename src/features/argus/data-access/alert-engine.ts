@@ -24,15 +24,24 @@ export interface ArgusAlert {
   createdAt: string
 }
 
-/** Tuned conservatively for v1. Every alert shows the two datapoints that fired it. */
-export const ARGUS_THRESHOLDS = {
+/** Tuned conservatively by default. Sensitivity presets overwrite these. */
+export interface ArgusThresholds {
+  concentrationRisePoints: number
+  devDropPoints: number
+  holderCollapsePct: number
+  liquidityDrainPct: number
+  priceBreakPct: number
+  priceSpikePct: number
+}
+
+export const ARGUS_THRESHOLDS: ArgusThresholds = {
   concentrationRisePoints: 8,
   devDropPoints: 1,
   holderCollapsePct: -20,
   liquidityDrainPct: -30,
   priceBreakPct: -35,
   priceSpikePct: 200,
-} as const
+}
 
 function pctChange(previous: number, next: number) {
   if (previous === 0) {
@@ -50,7 +59,11 @@ function round(value: number, digits = 2) {
  * Compare two snapshots and emit alerts for the rules that fired.
  * Pure and deterministic — the server worker runs the exact same function.
  */
-export function diffSnapshots(previous: TokenSnapshot | undefined, next: TokenSnapshot): ArgusAlert[] {
+export function diffSnapshots(
+  previous: TokenSnapshot | undefined,
+  next: TokenSnapshot,
+  thresholds: ArgusThresholds = ARGUS_THRESHOLDS,
+): ArgusAlert[] {
   if (!previous) {
     return []
   }
@@ -83,7 +96,7 @@ export function diffSnapshots(previous: TokenSnapshot | undefined, next: TokenSn
   // 2. Developer exit.
   const prevDev = previous.developerHoldingPercentage
   const nextDev = next.developerHoldingPercentage
-  if (prevDev !== undefined && nextDev !== undefined && prevDev - nextDev >= ARGUS_THRESHOLDS.devDropPoints) {
+  if (prevDev !== undefined && nextDev !== undefined && prevDev - nextDev >= thresholds.devDropPoints) {
     alerts.push({
       ...base,
       current: nextDev,
@@ -102,7 +115,7 @@ export function diffSnapshots(previous: TokenSnapshot | undefined, next: TokenSn
   if (
     prevTop10 !== undefined &&
     nextTop10 !== undefined &&
-    nextTop10 - prevTop10 >= ARGUS_THRESHOLDS.concentrationRisePoints
+    nextTop10 - prevTop10 >= thresholds.concentrationRisePoints
   ) {
     alerts.push({
       ...base,
@@ -121,7 +134,7 @@ export function diffSnapshots(previous: TokenSnapshot | undefined, next: TokenSn
   const nextHolders = next.holders
   if (prevHolders !== undefined && nextHolders !== undefined && prevHolders > 0) {
     const change = pctChange(prevHolders, nextHolders)
-    if (change !== undefined && change <= ARGUS_THRESHOLDS.holderCollapsePct) {
+    if (change !== undefined && change <= thresholds.holderCollapsePct) {
       alerts.push({
         ...base,
         current: nextHolders,
@@ -152,7 +165,7 @@ export function diffSnapshots(previous: TokenSnapshot | undefined, next: TokenSn
       })
     } else {
       const change = pctChange(prevLiq, nextLiq)
-      if (change !== undefined && change <= ARGUS_THRESHOLDS.liquidityDrainPct) {
+      if (change !== undefined && change <= thresholds.liquidityDrainPct) {
         alerts.push({
           ...base,
           current: round(nextLiq),
@@ -171,23 +184,23 @@ export function diffSnapshots(previous: TokenSnapshot | undefined, next: TokenSn
   const prevChange = previous.change24h
   const nextChange = next.change24h
   if (prevChange !== undefined && nextChange !== undefined) {
-    if (prevChange > ARGUS_THRESHOLDS.priceBreakPct && nextChange <= ARGUS_THRESHOLDS.priceBreakPct) {
+    if (prevChange > thresholds.priceBreakPct && nextChange <= thresholds.priceBreakPct) {
       alerts.push({
         ...base,
         current: round(nextChange),
         id: id('price-break'),
-        message: `24h change crossed below ${ARGUS_THRESHOLDS.priceBreakPct}%.`,
+        message: `24h change crossed below ${thresholds.priceBreakPct}%.`,
         previous: round(prevChange),
         rule: 'price-break',
         severity: 'warn',
         title: 'Sharp drop',
       })
-    } else if (prevChange < ARGUS_THRESHOLDS.priceSpikePct && nextChange >= ARGUS_THRESHOLDS.priceSpikePct) {
+    } else if (prevChange < thresholds.priceSpikePct && nextChange >= thresholds.priceSpikePct) {
       alerts.push({
         ...base,
         current: round(nextChange),
         id: id('price-spike'),
-        message: `24h change crossed above ${ARGUS_THRESHOLDS.priceSpikePct}%.`,
+        message: `24h change crossed above ${thresholds.priceSpikePct}%.`,
         previous: round(prevChange),
         rule: 'price-spike',
         severity: 'info',

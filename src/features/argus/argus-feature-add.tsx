@@ -4,8 +4,9 @@ import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { Input } from 'heroui-native/input'
 import { useState } from 'react'
-import { Modal, Text, View } from 'react-native'
+import { Modal, Pressable, Text, View } from 'react-native'
 
+import { useDiscovery } from '@/features/argus/data-access/use-discovery'
 import { useTokenSnapshot } from '@/features/argus/data-access/use-token-snapshot'
 import { addWatchedToken } from '@/features/argus/data-access/watch-store'
 import { ArgusUiConfigAlert } from '@/features/argus/ui/argus-ui-config-alert'
@@ -26,6 +27,8 @@ export function ArgusFeatureAdd({ initialValue = '' }: { initialValue?: string }
   const [scanning, setScanning] = useState(false)
 
   const snapshot = useTokenSnapshot(resolved ?? '', resolved !== null)
+  const discovery = useDiscovery(resolved === null)
+  const discovered = [...(discovery.data?.newPools ?? []), ...(discovery.data?.trending ?? [])]
 
   function handleResolve() {
     const parsed = parseSolanaAddress(value)
@@ -75,6 +78,33 @@ export function ArgusFeatureAdd({ initialValue = '' }: { initialValue?: string }
           <Button.Label>Scan QR code</Button.Label>
         </Button>
       </Card>
+
+      {resolved === null && discovered.length > 0 ? (
+        <Card className="p-4">
+          <Card.Title className="mb-2 text-lg font-bold">Discover a token</Card.Title>
+          <Card.Description className="mb-2 leading-relaxed">
+            Fresh and trending Solana pools right now. Tap to inspect before you watch.
+          </Card.Description>
+          {discovered.map((token) => (
+            <Pressable
+              accessibilityRole="button"
+              key={`${token.source}-${token.address}`}
+              onPress={() => {
+                setValue(token.address)
+                setResolved(token.address)
+              }}
+            >
+              <View className="flex-row items-center gap-3 py-2">
+                <Ionicons color={tintColor} name={token.source === 'new' ? 'sparkles-outline' : 'flame-outline'} size={16} />
+                <Text className="flex-1 text-sm text-neutral-900 dark:text-white" numberOfLines={1}>
+                  {token.name}
+                </Text>
+                <Text className="text-xs text-neutral-500 dark:text-neutral-400">{formatUsd(token.liquidityUsd)}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
 
       {resolved === null && value.trim().length > 0 ? (
         <WalletUiStatusAlert
