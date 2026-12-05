@@ -40,7 +40,7 @@ function env(): Env {
   return {
     COINGECKO_API_KEY: process.env.COINGECKO_API_KEY ?? '',
     COINGECKO_BASE: process.env.COINGECKO_BASE,
-    DATA_DIR: process.env.DATA_DIR ?? './data',
+    DATA_DIR: process.env.DATA_DIR ?? (process.env.VERCEL ? '/tmp/argus' : './data'),
     FCM_SERVER_KEY: process.env.FCM_SERVER_KEY,
     POLL_INTERVAL_MS: Number(process.env.POLL_INTERVAL_MS ?? 5 * 60 * 1000),
     PORT: Number(process.env.PORT ?? 8080),
@@ -177,6 +177,11 @@ async function handleControl(req: IncomingMessage, res: ServerResponse, url: URL
     return json(res, { alerts: state.alerts })
   }
 
+  if (route === '/vigil') {
+    await runVigil()
+    return json(res, { alerts: state.alerts.length, watched: state.watched.length })
+  }
+
   if (route === '/subscribe' && req.method === 'POST') {
     const body = await readJson(req)
     const token = typeof body?.token === 'string' ? body.token.trim() : ''
@@ -241,33 +246,45 @@ async function sendPush(alerts: ArgusAlert[]) {
   )
 }
 
+let ready: Promise<void> | null = null
+
+/** Loads persisted state once per process (per cold start on serverless). */
+export function ensureReady() {
+  if (!ready) {
+    ready = loadState()
+  }
+  return ready
+}
+
+/** Shared request handler for both the local server and the Vercel function. */
+export async function handleRequest(req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, cors())
+    res.end()
+    return
+  }
+
+  if (url.pathname.startsWith('/argus')) {
+    await handleControl(req, res, url)
+    return
+  }
+
+  await proxy(req, res, url)
+}
+
 async function main() {
-  await loadState()
+  await ensureReady()
   const config = env()
   if (!config.COINGECKO_API_KEY) {
     console.warn('COINGECKO_API_KEY is not set — proxy and vigil will fail until it is.')
   }
 
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
-
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, cors())
-      res.end()
-      return
-    }
-
-    if (url.pathname.startsWith('/argus')) {
-      handleControl(req, res, url).catch((error) => {
-        console.error(error)
-        json(res, { error: 'internal error' }, 500)
-      })
-      return
-    }
-
-    proxy(req, res, url).catch((error) => {
+    handleRequest(req, res).catch((error) => {
       console.error(error)
-      json(res, { error: 'proxy failed' }, 502)
+      json(res, { error: 'request failed' }, 500)
     })
   })
 
@@ -280,4 +297,7 @@ async function main() {
   }, config.POLL_INTERVAL_MS)
 }
 
-void main()
+// On Vercel, the api/ function imports handleRequest; do not start a listener.
+if (!process.env.VERCEL) {
+  void main()
+}

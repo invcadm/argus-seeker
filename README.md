@@ -86,7 +86,7 @@ Data attributed to CoinGecko wherever shown (see `docs/PLAN.md` → attribution)
 ## Architecture
 
 ```
-safesnap/ (Expo app)                     server/ (Railway, Node)
+safesnap/ (Expo app)                     server/ (Vercel, Node)
   camera / paste → resolve mint            /argus/*  control + alerts
   CoinGecko client → proxy or direct        interval  poll → diff → alerts
   MMKV watchlist + snapshots                proxy *   → CoinGecko (holds the key)
@@ -107,16 +107,20 @@ cp .env.example .env        # set EXPO_PUBLIC_ARGUS_API_URL to your server (reco
 npm run android             # dev client (native modules → not Expo Go)
 ```
 
-### Server (recommended — keeps the key off the device, deploys on Railway)
+### Server (recommended — keeps the key off the device, deploys on Vercel)
 
 ```bash
 cd server
 npm install
-railway up                  # signs in if needed, creates the project/service, deploys
-railway variables --set COINGECKO_API_KEY=<your hackathon Analyst key>
+npm run build:vercel          # bundles api/handler.js (esbuild, self-contained)
+vercel deploy --prod          # first run links/creates the project
+vercel env add COINGECKO_API_KEY production   # paste your Analyst key
+vercel deploy --prod          # redeploy so the env var is present
 ```
 
-Then set `EXPO_PUBLIC_ARGUS_API_URL=https://<your-service>.up.railway.app`.
+If the deployment is protected, turn off **Vercel Authentication**
+(Project → Settings → Deployment Protection) so the app can reach it. Then set
+`EXPO_PUBLIC_ARGUS_API_URL=https://<your-project>.vercel.app`.
 
 ## Tests
 
@@ -144,7 +148,7 @@ runner (prebuild + Gradle, no Expo account). Trigger it on a tag or manually:
 - [x] Coingecko API at the core, attributed
 - [x] MWA connect/sign flow + onchain watch-intent memo
 - [x] Camera QR scan + local push notifications (on-device vigil)
-- [x] Railway server: proxy + interval watchdog + `/argus/alerts`
+- [x] Vercel server: proxy + `/argus/vigil` watchdog
 - [ ] Installable APK (release)
 - [ ] ≤3 min demo video
 - [x] Home-screen widget (`react-native-android-widget`) showing watch health
@@ -158,4 +162,4 @@ wrapped web app.
 
 `@solana/kit` · `@wallet-ui/react-native-kit` · Expo · React Native · HeroUI Native ·
 Uniwind (Tailwind for RN) · TanStack Query · nanostores · react-native-mmkv ·
-Railway (Node).
+Vercel (Node).
