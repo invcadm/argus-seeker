@@ -26,6 +26,9 @@ jobs:
       # but shows "CoinGecko not configured".
       EXPO_PUBLIC_ARGUS_API_URL: ${{ vars.ARGUS_API_URL }}
       NODE_OPTIONS: --max-old-space-size=4096
+      # ubuntu-latest ships the Android SDK here; skip the broken setup action.
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,19 +45,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK components
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n1)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
           for pkg in \
             "platform-tools" \
             "platforms;android-36" "platforms;android-35" "platforms;android-34" \
             "build-tools;36.0.0" "build-tools;35.0.0" "build-tools;34.0.0"; do
-            sdkmanager "$pkg" >/dev/null 2>&1 || true
+            "$SDKM" "$pkg" >/dev/null 2>&1 || true
           done
-          sdkmanager --list_installed | sed -n '1,40p'
+          "$SDKM" --list_installed | sed -n '1,60p'
 
       - name: Install dependencies
         run: npm ci
