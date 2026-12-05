@@ -42,6 +42,7 @@ app-example
 npm-install.log
 dist-check/
 build-watch.log
+apk-out/
 server/data/
 server/smoke.*
 
