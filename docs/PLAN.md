@@ -39,7 +39,7 @@ Two halves, one loop:
 ## Architecture
 
 ```
-safesnap/ (Expo app)                 server/ (Cloudflare Worker + cron)
+safesnap/ (Expo app)                 server/ (Railway Node + interval)
   camera → parse address               cron every N min:
   CoinGecko identity resolve             load watchlist (KV)
   MMKV watchlist + snapshots             GET CoinGecko per token
@@ -49,8 +49,8 @@ safesnap/ (Expo app)                 server/ (Cloudflare Worker + cron)
 ```
 
 - **Why server-side:** Android cannot hold an always-on connection or sign in the background. Polling the chain on-device is unreliable — the vigil must run off-device and wake the phone with a push.
-- **Demo path:** in-app watcher (`refetchInterval`) fires **local notifications**, so a judge sees a live alert without any cloud setup. The Worker is the production path and ships in-repo.
-- **Env:** `COINGECKO_API_KEY` never in the APK. App calls a **proxy** (`EXPO_PUBLIC_ARGUS_API_URL`); the Worker holds the key. `.env.example` committed, real keys never.
+- **Demo path:** in-app watcher (`refetchInterval`) fires **local notifications**, so a judge sees a live alert without any cloud setup. The server is the production path and ships in-repo.
+- **Env:** `COINGECKO_API_KEY` never in the APK. App calls a **proxy** (`EXPO_PUBLIC_ARGUS_API_URL`); the server holds the key. `.env.example` committed, real keys never.
 
 ## CoinGecko endpoints (Analyst tier, from research)
 
@@ -92,7 +92,7 @@ Every alert carries the **delta**, the **two datapoints**, and a **source link**
 
 - **D1–2 (5–6):** scaffold, rebrand, CoinGecko proxy/client, identity resolve, Watch + detail screens (paste first).
 - **D3–4 (7–8):** camera QR resolve; watchlist persistence + snapshots; in-app watcher + local notifications.
-- **D5–6 (9–10):** Worker + KV + cron + FCM; MWA watch-intent memo; Alerts feed.
+- **D5–6 (9–10):** Railway server + persistence + FCM; MWA watch-intent memo; Alerts feed.
 - **D7 (11):** home-screen widget (stretch) / Signal polish; alert-rule tuning.
 - **D8 (12):** claim Analyst key form (**hard deadline 12 Dec 23:59 UTC**), README, `.env.example`, attribution.
 - **D9 (13):** 3-min demo video, screenshots.

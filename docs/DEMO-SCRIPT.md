@@ -46,8 +46,8 @@ Put this line in the description **and** say it:
 
 ## 2:20–2:45 — It works off-device too
 
-- Cut to a terminal: `wrangler tail` showing the cron vigil diffing snapshots and storing alerts.
-- Say: "The vigil runs on a Worker so it keeps watching when the phone is asleep — the app never holds the CoinGecko key."
+- Cut to a terminal: `railway logs` showing the interval vigil diffing snapshots and storing alerts.
+- Say: "The vigil runs on a server so it keeps watching when the phone is asleep — the app never holds the CoinGecko key."
 
 ## 2:45–3:00 — Close
 
@@ -75,7 +75,7 @@ fabricated results, and a real push is the whole point.
 ## Recording checklist
 
 - [ ] Phone in **light or dark** consistently; notifications allowed; do-not-disturb off.
-- [ ] `.env` points at the Worker (or a dev key); Watch tab non-empty before recording.
+- [ ] `.env` points at the server (or a dev key); Watch tab non-empty before recording.
 - [ ] Wallet **already connected** so the MWA sheet is the only prompt on screen.
 - [ ] Trim dead air; keep it under 3:00. Upload unlisted YouTube / Loom / X, public-viewable link.
 - [ ] 2–4 screenshots from the same run go in the README.

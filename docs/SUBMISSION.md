@@ -8,7 +8,7 @@ form closes **12 Dec 23:59 UTC** (`https://tally.so/r/4arjxO`).
 - [ ] **Native Android app** from the official `solana-mobile` template (yes — Expo dev client).
 - [ ] **Working wallet flow** via MWA / Seeker Connect (connect + sign memo).
 - [ ] **CoinGecko API at the core**, attributed wherever shown.
-- [ ] **No API key in the APK or repo** — Worker proxy or dev env only. `.env` git-ignored.
+- [ ] **No API key in the APK or repo** — server proxy or dev env only. `.env` git-ignored.
 - [ ] **Installable APK** linked from the README (GitHub release).
 - [ ] **≤ 3 min demo video**, public-viewable link.
 - [ ] **Public GitHub repo**.
@@ -44,8 +44,8 @@ Attach the resulting APK to a GitHub release and link it in the README.
 
 ## Before you record the demo
 
-- [ ] Claim the Analyst key → set `COINGECKO_API_KEY` as a Worker secret.
-- [ ] Deploy the Worker → set `EXPO_PUBLIC_ARGUS_API_URL` → rebuild.
+- [ ] Claim the Analyst key → set `COINGECKO_API_KEY` as a Railway variable.
+- [ ] Deploy the server (Railway) → set `EXPO_PUBLIC_ARGUS_API_URL` → rebuild.
 - [ ] Watch a couple of tokens so the Watch tab and Alerts feed aren’t empty.
 - [ ] Rehearse with `docs/DEMO-SCRIPT.md`.
 

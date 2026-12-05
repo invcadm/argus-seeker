@@ -27,7 +27,7 @@ camera that proves provenance and a watchdog that subtracts risk over time.
    contract and resolves the canonical token.
 2. **Verified / not / what we can't check.** One screen that shows what Argus can
    prove and — explicitly — what it can't. No bare verdicts.
-3. **Start the vigil.** A Worker polls CoinGecko on a cadence and diffs each token
+3. **Start the vigil.** The server polls CoinGecko on a cadence and diffs each token
    against its last snapshot. When an authority changes, the dev sells, holders leave
    or liquidity drains, you get an alert — every alert carrying the two datapoints
    that fired it.
@@ -86,15 +86,15 @@ Data attributed to CoinGecko wherever shown (see `docs/PLAN.md` → attribution)
 ## Architecture
 
 ```
-safesnap/ (Expo app)                     server/ (Cloudflare Worker)
+safesnap/ (Expo app)                     server/ (Railway, Node)
   camera / paste → resolve mint            /argus/*  control + alerts
-  CoinGecko client → proxy or direct        cron */5  poll → diff → alerts
+  CoinGecko client → proxy or direct        interval  poll → diff → alerts
   MMKV watchlist + snapshots                proxy *   → CoinGecko (holds the key)
   on-device vigil → local notifications     optional  FCM push
 ```
 
 The app's on-device vigil proves the loop in a demo with zero cloud setup; the
-Worker is the production path and ships in this repo.
+server is the production path and ships in this repo.
 
 ## Setup
 
@@ -103,21 +103,20 @@ Worker is the production path and ships in this repo.
 ```bash
 cd safesnap
 npm install
-cp .env.example .env        # set EXPO_PUBLIC_ARGUS_API_URL to your Worker (recommended)
+cp .env.example .env        # set EXPO_PUBLIC_ARGUS_API_URL to your server (recommended)
 npm run android             # dev client (native modules → not Expo Go)
 ```
 
-### Worker (recommended — keeps the key off the device)
+### Server (recommended — keeps the key off the device, deploys on Railway)
 
 ```bash
 cd server
 npm install
-npx wrangler kv namespace create ARGUS_KV   # paste id into wrangler.toml
-npx wrangler secret put COINGECKO_API_KEY   # your hackathon Analyst key
-npm run deploy
+railway up                  # signs in if needed, creates the project/service, deploys
+railway variables --set COINGECKO_API_KEY=<your hackathon Analyst key>
 ```
 
-Then set `EXPO_PUBLIC_ARGUS_API_URL=https://<your-worker>.workers.dev`.
+Then set `EXPO_PUBLIC_ARGUS_API_URL=https://<your-service>.up.railway.app`.
 
 ## Tests
 
@@ -135,7 +134,7 @@ runner (prebuild + Gradle, no Expo account). Trigger it on a tag or manually:
 
 1. Push this folder to a public GitHub repo.
 2. **Settings → Secrets and variables → Actions → Variables** → add `ARGUS_API_URL`
-   = your deployed Worker URL (baked into the JS bundle at build time).
+   = your deployed server URL (baked into the JS bundle at build time).
 3. Run **Actions → Build Android APK → Run workflow**, or `git tag v1.0.0 && git push --tags`.
 4. Download the `argus-apk` artifact, or grab it from the auto-created Release.
 
@@ -145,7 +144,7 @@ runner (prebuild + Gradle, no Expo account). Trigger it on a tag or manually:
 - [x] Coingecko API at the core, attributed
 - [x] MWA connect/sign flow + onchain watch-intent memo
 - [x] Camera QR scan + local push notifications (on-device vigil)
-- [x] Cloudflare Worker: proxy + cron watchdog + `/argus/alerts`
+- [x] Railway server: proxy + interval watchdog + `/argus/alerts`
 - [ ] Installable APK (release)
 - [ ] ≤3 min demo video
 - [x] Home-screen widget (`react-native-android-widget`) showing watch health
@@ -159,4 +158,4 @@ wrapped web app.
 
 `@solana/kit` · `@wallet-ui/react-native-kit` · Expo · React Native · HeroUI Native ·
 Uniwind (Tailwind for RN) · TanStack Query · nanostores · react-native-mmkv ·
-Cloudflare Workers.
+Railway (Node).

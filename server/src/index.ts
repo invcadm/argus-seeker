@@ -1,37 +1,29 @@
 /**
- * Argus Worker — the off-device vigil.
+ * Argus server — the off-device vigil, deployable to Railway (long-lived Node).
  *
  * Two roles in one:
- *   1. CoinGecko proxy: any non-/argus path is forwarded to CoinGecko with the
- *      API key attached, so the app never ships a key.
- *   2. Watchdog: a cron trigger polls watched tokens, diffs against the last
- *      snapshot, and stores alerts. The app reads them (and, in production, FCM
- *      wakes the phone).
+ *   1. CoinGecko proxy: any path not starting with /argus is forwarded to
+ *      CoinGecko with the API key attached, so the app never ships a key.
+ *   2. Watchdog: an interval polls watched tokens, diffs against the last
+ *      snapshot and stores alerts.
  *
  * Routes:
  *   GET    /argus/health
  *   GET    /argus/watch            -> { watched: string[] }
- *   POST   /argus/watch            { address }         -> watch a token
+ *   POST   /argus/watch            { address }
  *   DELETE /argus/watch/:address
  *   GET    /argus/alerts           -> { alerts: ArgusAlert[] }
- *   POST   /argus/subscribe        { token }            -> register a push token
+ *   POST   /argus/subscribe        { token }
  *   *                              -> proxied to CoinGecko
  */
 
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { dirname, join } from 'node:path'
+
 import { diffSnapshots, type ArgusAlert } from './alerts'
+import type { Env } from './env'
 import { fetchSnapshot, type TokenSnapshot } from './gecko'
-
-interface Kv {
-  get(key: string): Promise<string | null>
-  put(key: string, value: string): Promise<void>
-}
-
-export interface Env {
-  ARGUS_KV: Kv
-  COINGECKO_API_KEY: string
-  COINGECKO_BASE?: string
-  FCM_SERVER_KEY?: string
-}
 
 interface WatchState {
   alerts: ArgusAlert[]
@@ -40,130 +32,197 @@ interface WatchState {
   watched: string[]
 }
 
-const STATE_KEY = 'argus:state'
-const COINGECKO_BASE = 'https://pro-api.coingecko.com/api/v3'
-const MAX_ALERTS = 200
-
 const EMPTY: WatchState = { alerts: [], snapshots: {}, subscribers: [], watched: [] }
+const MAX_ALERTS = 200
+const COINGECKO_BASE = 'https://pro-api.coingecko.com/api/v3'
 
-async function loadState(env: Env): Promise<WatchState> {
-  const raw = await env.ARGUS_KV.get(STATE_KEY)
-  if (!raw) {
-    return { ...EMPTY }
+function env(): Env {
+  return {
+    COINGECKO_API_KEY: process.env.COINGECKO_API_KEY ?? '',
+    COINGECKO_BASE: process.env.COINGECKO_BASE,
+    DATA_DIR: process.env.DATA_DIR ?? './data',
+    FCM_SERVER_KEY: process.env.FCM_SERVER_KEY,
+    POLL_INTERVAL_MS: Number(process.env.POLL_INTERVAL_MS ?? 5 * 60 * 1000),
+    PORT: Number(process.env.PORT ?? 8080),
   }
+}
+
+let state: WatchState = { ...EMPTY }
+let stateFile = ''
+
+async function loadState() {
+  const config = env()
+  stateFile = join(config.DATA_DIR, 'state.json')
   try {
-    const parsed = JSON.parse(raw) as WatchState
-    return {
+    const parsed = JSON.parse(await readFile(stateFile, 'utf8')) as Partial<WatchState>
+    state = {
       alerts: parsed.alerts ?? [],
       snapshots: parsed.snapshots ?? {},
       subscribers: parsed.subscribers ?? [],
       watched: parsed.watched ?? [],
     }
   } catch {
-    return { ...EMPTY }
+    state = { ...EMPTY }
   }
 }
 
-async function saveState(env: Env, state: WatchState) {
-  await env.ARGUS_KV.put(STATE_KEY, JSON.stringify(state))
+async function saveState() {
+  if (!stateFile) {
+    return
+  }
+  try {
+    await mkdir(dirname(stateFile), { recursive: true })
+    const tmp = `${stateFile}.tmp`
+    await writeFile(tmp, JSON.stringify(state))
+    await rename(tmp, stateFile)
+  } catch (error) {
+    console.error('could not persist state', error)
+  }
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    headers: { 'content-type': 'application/json' },
-    status,
+function cors() {
+  return {
+    'access-control-allow-headers': 'content-type',
+    'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',
+    'access-control-allow-origin': '*',
+  }
+}
+
+function json(res: ServerResponse, body: unknown, status = 200) {
+  res.writeHead(status, { 'content-type': 'application/json', ...cors() })
+  res.end(JSON.stringify(body))
+}
+
+async function readBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+  }
+  return Buffer.concat(chunks)
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  const body = await readBody(req)
+  if (body.length === 0) {
+    return null
+  }
+  try {
+    return JSON.parse(body.toString('utf8')) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+async function proxy(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const config = env()
+  const base = (config.COINGECKO_BASE ?? COINGECKO_BASE).replace(/\/+$/, '')
+  const method = req.method ?? 'GET'
+  const headers: Record<string, string> = {
+    accept: 'application/json',
+    'x-cg-pro-api-key': config.COINGECKO_API_KEY,
+  }
+  if (req.headers['content-type']) {
+    headers['content-type'] = String(req.headers['content-type'])
+  }
+
+  const body = method === 'GET' || method === 'HEAD' ? undefined : await readBody(req)
+  const upstream = await fetch(`${base}${url.pathname}${url.search}`, {
+    body: body ? (body as unknown as BodyInit) : undefined,
+    headers,
+    method,
   })
+  const text = await upstream.text()
+
+  res.writeHead(upstream.status, {
+    'content-type': upstream.headers.get('content-type') ?? 'application/json',
+    ...cors(),
+  })
+  res.end(text)
 }
 
-async function proxy(request: Request, env: Env, url: URL) {
-  const base = (env.COINGECKO_BASE ?? COINGECKO_BASE).replace(/\/+$/, '')
-  const target = `${base}${url.pathname}${url.search}`
-  const headers = new Headers(request.headers)
-  headers.set('x-cg-pro-api-key', env.COINGECKO_API_KEY)
-  headers.delete('host')
-  const upstream = await fetch(target, { body: request.body, headers, method: request.method })
-  return new Response(upstream.body, { headers: upstream.headers, status: upstream.status })
-}
-
-async function handleControl(request: Request, env: Env, url: URL): Promise<Response> {
+async function handleControl(req: IncomingMessage, res: ServerResponse, url: URL) {
   const route = url.pathname.replace(/^\/argus/, '') || '/'
-  const state = await loadState(env)
 
   if (route === '/health') {
-    return json({ ok: true, watched: state.watched.length })
+    return json(res, { ok: true, pollMs: env().POLL_INTERVAL_MS, watched: state.watched.length })
   }
 
-  if (route === '/watch' && request.method === 'GET') {
-    return json({ watched: state.watched })
+  if (route === '/watch' && req.method === 'GET') {
+    return json(res, { watched: state.watched })
   }
 
-  if (route === '/watch' && request.method === 'POST') {
-    const body = (await request.json().catch(() => null)) as { address?: string } | null
-    const address = body?.address?.trim()
+  if (route === '/watch' && req.method === 'POST') {
+    const body = await readJson(req)
+    const address = typeof body?.address === 'string' ? body.address.trim() : ''
     if (!address) {
-      return json({ error: 'address required' }, 400)
+      return json(res, { error: 'address required' }, 400)
     }
     if (!state.watched.includes(address)) {
       state.watched = [address, ...state.watched].slice(0, 100)
-      await saveState(env, state)
+      await saveState()
     }
-    return json({ watched: state.watched })
+    return json(res, { watched: state.watched })
   }
 
-  if (route.startsWith('/watch/') && request.method === 'DELETE') {
+  if (route.startsWith('/watch/') && req.method === 'DELETE') {
     const address = decodeURIComponent(route.slice('/watch/'.length))
     state.watched = state.watched.filter((item) => item !== address)
     delete state.snapshots[address]
     state.alerts = state.alerts.filter((alert) => alert.address !== address)
-    await saveState(env, state)
-    return json({ watched: state.watched })
+    await saveState()
+    return json(res, { watched: state.watched })
   }
 
-  if (route === '/alerts' && request.method === 'GET') {
-    return json({ alerts: state.alerts })
+  if (route === '/alerts' && req.method === 'GET') {
+    return json(res, { alerts: state.alerts })
   }
 
-  if (route === '/subscribe' && request.method === 'POST') {
-    const body = (await request.json().catch(() => null)) as { token?: string } | null
-    const token = body?.token?.trim()
+  if (route === '/subscribe' && req.method === 'POST') {
+    const body = await readJson(req)
+    const token = typeof body?.token === 'string' ? body.token.trim() : ''
     if (token && !state.subscribers.includes(token)) {
       state.subscribers = [token, ...state.subscribers].slice(0, 500)
-      await saveState(env, state)
+      await saveState()
     }
-    return json({ subscribers: state.subscribers.length })
+    return json(res, { subscribers: state.subscribers.length })
   }
 
-  return json({ error: 'not found' }, 404)
+  return json(res, { error: 'not found' }, 404)
 }
 
-async function runVigil(env: Env) {
-  const state = await loadState(env)
-  if (state.watched.length === 0) {
+let vigilRunning = false
+
+async function runVigil() {
+  if (vigilRunning || state.watched.length === 0) {
     return
   }
-
-  const freshAlerts: ArgusAlert[] = []
-  for (const address of state.watched) {
-    try {
-      const snapshot = await fetchSnapshot(env, address)
-      const previous = state.snapshots[address]
-      freshAlerts.push(...diffSnapshots(previous, snapshot))
-      state.snapshots[address] = snapshot
-    } catch (error) {
-      console.error(`vigil failed for ${address}`, error)
+  vigilRunning = true
+  try {
+    const config = env()
+    const fresh: ArgusAlert[] = []
+    for (const address of state.watched) {
+      try {
+        const snapshot = await fetchSnapshot(config, address)
+        fresh.push(...diffSnapshots(state.snapshots[address], snapshot))
+        state.snapshots[address] = snapshot
+      } catch (error) {
+        console.error(`vigil failed for ${address}`, error)
+      }
     }
+    if (fresh.length > 0) {
+      state.alerts = [...fresh, ...state.alerts].slice(0, MAX_ALERTS)
+      await sendPush(fresh)
+    }
+    await saveState()
+  } finally {
+    vigilRunning = false
   }
-
-  if (freshAlerts.length > 0) {
-    state.alerts = [...freshAlerts, ...state.alerts].slice(0, MAX_ALERTS)
-    await sendPush(env, state, freshAlerts)
-  }
-  await saveState(env, state)
 }
 
-/** Optional FCM delivery. Without FCM_SERVER_KEY this is a no-op (the app still reads /argus/alerts). */
-async function sendPush(env: Env, state: WatchState, alerts: ArgusAlert[]) {
-  if (!env.FCM_SERVER_KEY || state.subscribers.length === 0) {
+/** Optional FCM delivery. Without FCM_SERVER_KEY this is a no-op; the app still reads /argus/alerts. */
+async function sendPush(alerts: ArgusAlert[]) {
+  const config = env()
+  if (!config.FCM_SERVER_KEY || state.subscribers.length === 0) {
     return
   }
   const top = alerts[0]
@@ -175,22 +234,50 @@ async function sendPush(env: Env, state: WatchState, alerts: ArgusAlert[]) {
           notification: { body: top.message, title: `${top.symbol ?? 'Token'} · ${top.title}` },
           to: token,
         }),
-        headers: { authorization: `key=${env.FCM_SERVER_KEY}`, 'content-type': 'application/json' },
+        headers: { authorization: `key=${config.FCM_SERVER_KEY}`, 'content-type': 'application/json' },
         method: 'POST',
       }).catch((error) => console.error('push failed', error)),
     ),
   )
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url)
-    if (url.pathname.startsWith('/argus')) {
-      return handleControl(request, env, url)
+async function main() {
+  await loadState()
+  const config = env()
+  if (!config.COINGECKO_API_KEY) {
+    console.warn('COINGECKO_API_KEY is not set — proxy and vigil will fail until it is.')
+  }
+
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors())
+      res.end()
+      return
     }
-    return proxy(request, env, url)
-  },
-  async scheduled(_event: unknown, env: Env) {
-    await runVigil(env)
-  },
+
+    if (url.pathname.startsWith('/argus')) {
+      handleControl(req, res, url).catch((error) => {
+        console.error(error)
+        json(res, { error: 'internal error' }, 500)
+      })
+      return
+    }
+
+    proxy(req, res, url).catch((error) => {
+      console.error(error)
+      json(res, { error: 'proxy failed' }, 502)
+    })
+  })
+
+  server.listen(config.PORT, '0.0.0.0', () => {
+    console.log(`Argus server listening on :${config.PORT} (poll ${config.POLL_INTERVAL_MS}ms)`)
+  })
+
+  setInterval(() => {
+    void runVigil()
+  }, config.POLL_INTERVAL_MS)
 }
+
+void main()

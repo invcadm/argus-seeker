@@ -1,4 +1,4 @@
-import type { Env } from './index'
+import type { Env } from './env'
 
 export interface TokenSnapshot {
   address: string
