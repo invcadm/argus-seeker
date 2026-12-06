@@ -73,11 +73,29 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: Re-sign APK with a modern SHA-256 key
+        working-directory: android
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          KEYSTORE="$RUNNER_TEMP/argus.keystore"
+          keytool -genkeypair -keystore "$KEYSTORE" -alias argus \
+            -keyalg RSA -keysize 2048 -sigalg SHA256withRSA -validity 10000 \
+            -storepass arguspass -keypass arguspass \
+            -dname "CN=Argus, OU=Mobile, O=Argus, L=NA, ST=NA, C=US"
+          INPUT=app/build/outputs/apk/release/app-release.apk
+          ALIGNED=app/build/outputs/apk/release/app-release-aligned.apk
+          FINAL=app/build/outputs/apk/release/app-release-signed.apk
+          "$BT/zipalign" -f -P 16 "$INPUT" "$ALIGNED" || "$BT/zipalign" -f -p 4 "$INPUT" "$ALIGNED"
+          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:arguspass --key-pass pass:arguspass \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$FINAL" "$ALIGNED"
+          "$BT/apksigner" verify --verbose --print-certs "$FINAL"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: argus-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/app-release-signed.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -85,4 +103,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/release/app-release.apk
+          files: android/app/build/outputs/apk/release/app-release-signed.apk
