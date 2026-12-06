@@ -1,0 +1,35 @@
+name: Verify APK installs (emulator)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/verify-install.yml'
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download the published APK
+        run: |
+          curl -fL -o app-release-signed.apk \
+            https://github.com/invcadm/argus-seeker/releases/download/v1.0.1/app-release-signed.apk
+          ls -l app-release-signed.apk
+          sha256sum app-release-signed.apk
+
+      - name: Boot emulator and install
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -x
+            adb install -r app-release-signed.apk
+            adb shell pm list packages | grep safesnap || true
+            adb shell am start -n com.anonymous.safesnap/.MainActivity || true
+            sleep 5
+            adb logcat -d | tail -120 || true

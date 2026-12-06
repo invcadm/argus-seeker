@@ -43,6 +43,7 @@ npm-install.log
 dist-check/
 build-watch.log
 apk-out/
+apk-out-signed/
 server/data/
 server/smoke.*
 
